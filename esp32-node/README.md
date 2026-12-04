@@ -84,19 +84,6 @@ Same principle as the Linux gateway (ROM → bootloader → system → first pro
 | 4 | Security options live in `sdkconfig` and burn eFuses **irreversibly** | Always verify them in `sdkconfig` (`grep`), never only in the menuconfig UI |
 | 5 | Single application partition: no update path | Two OTA partitions (4 MB flash: ~1.9 MB each) |
 
----
-
-## Next steps
-
-- [x] FreeRTOS tasks and queues
-- [x] Mutex (shared resource protection)
-- [ ] Peripheral driver for a real sensor, written from its datasheet
-- [ ] Wi-Fi station with reliable reconnection
-- [ ] MQTT, then mutual TLS with a private PKI
-- [ ] Signed OTA updates
-
----
-
 *References: [ESP-IDF Programming Guide (v6.0)](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/)*
 
 ---
@@ -185,3 +172,91 @@ I (8278) mqtts_example: MQTT_EVENT_PUBLISHED, msg_id=1844
 - The private key sits in plain flash: this ESP32 (rev 1.0) cannot reliably encrypt it. Anyone holding the board can extract it and impersonate `node1`, within the limits of its ACL. This is a target for the attack phase.
 - The published value is a test value until the DHT11 driver is written.
 - The home router's mixed WPA2/WPA3 mode was refused (Wi-Fi reason 17); the node connects through a WPA2-only network.
+## Step 4: Real sensors and local display
+
+The test value is replaced by real measurements. The node reads a DHT11 (temperature, humidity) and a photoresistor (light), shows them on a 16x2 LCD and publishes them over mutual TLS when the gateway is reachable.
+
+### Wiring
+
+| Part | Pin | ESP32 |
+|---|---|---|
+| DHT11 module (KY-015) | S / middle / - | GPIO 4 / 3V3 / GND |
+| LCD 16x2 + PCF8574 I2C backpack | SDA / SCL / VCC / GND | GPIO 21 / GPIO 22 / 3V3 / GND |
+| Photoresistor + 10 kΩ divider | 3V3 → LDR → GPIO 34 → 10 kΩ → GND | ADC1 channel 6 |
+
+The light sensor is on ADC1 on purpose: ADC2 cannot be used while Wi-Fi is running.
+
+### DHT11 driver, written from the datasheet
+
+`components/dht11/` implements the single-wire protocol without any third-party library:
+
+- start signal: host pulls the line low for at least 18 ms, then releases it
+- sensor response: 80 µs low, 80 µs high
+- 40 bits: each bit is 50 µs low followed by 26-28 µs high (`0`) or 70 µs high (`1`); the driver classifies bits with a 40 µs threshold, which leaves a margin on both sides
+- interrupts are disabled during the 4 ms frame (FreeRTOS critical section), so a Wi-Fi interrupt cannot stretch a measured pulse
+- every wait has a timeout: an unplugged sensor returns `ESP_ERR_TIMEOUT` instead of blocking
+- data is never trusted blindly: checksum check (`ESP_ERR_INVALID_CRC`) and range check (`ESP_ERR_INVALID_RESPONSE`)
+- reads closer than 1 s apart are refused (`ESP_ERR_INVALID_STATE`), as required by the datasheet
+
+The frame decoder (`dht11_frame.c`) has no hardware dependency, so it is unit-tested on the host:
+
+```
+$ gcc -Wall -Wextra -I components/dht11/include components/dht11/dht11_frame.c \
+      components/dht11/test_host/test_dht11_frame.c -o /tmp/test_dht11 && /tmp/test_dht11
+All DHT11 frame tests passed
+```
+
+Tested on hardware in two steps. Sensor unplugged, the error path works and nothing is published:
+
+```
+W (293) mqtts_example: DHT11 read failed: ESP_ERR_TIMEOUT
+W (2313) mqtts_example: DHT11 read failed: ESP_ERR_TIMEOUT
+```
+
+Sensor plugged in:
+
+```
+I (4334) mqtts_example: T=15 C  H=86 %
+I (6354) mqtts_example: T=15 C  H=86 %
+```
+
+### LCD and light sensor
+
+- `components/lcd1602/`: HD44780 driver in 4-bit mode through the PCF8574 I/O expander, following the datasheet init sequence. Lines are written with a fixed length of 16 characters, so a long string can never overflow the display memory.
+- `components/light_sensor/`: averages 8 ADC samples and returns a relative brightness from 0 to 100 %. It is not calibrated in lux.
+
+### Local first, network second
+
+Sensors and display run in their own FreeRTOS task, started before the Wi-Fi connection. The node keeps measuring and displaying even when the network is down, and only valid readings are published, only while the MQTT session is up:
+
+```
+I (878) example_connect: Connecting to Wilfried...
+I (1718) node1: T=17 C  H=84 %
+I (1748) node1: L=11 %
+I (3298) example_connect: Wi-Fi disconnected 201, trying to reconnect...
+I (6788) node1: T=17 C  H=83 %
+```
+
+Topics, all covered by the existing ACL (`topic write sensors/node1/#`):
+
+| Topic | Payload |
+|---|---|
+| `sensors/node1/temperature` | °C, integer |
+| `sensors/node1/humidity` | %, integer |
+| `sensors/node1/light` | relative %, integer |
+
+End-to-end check on the gateway (`monitor` subscribed to `sensors/#`): pending.
+
+---
+
+## Next steps
+
+- [x] FreeRTOS tasks and queues
+- [x] Mutex (shared resource protection)
+- [x] Peripheral driver for a real sensor, written from its datasheet
+- [ ] Wi-Fi station with reliable reconnection
+- [ ] MQTT, then mutual TLS with a private PKI
+- [ ] Signed OTA updates
+
+---
+
