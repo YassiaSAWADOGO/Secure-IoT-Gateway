@@ -5,3 +5,6 @@ topic write sensors/node1/#
 # monitor (dashboard) may only read
 user monitor
 topic read sensors/#
+
+user dashboard
+topic read sensors/#
