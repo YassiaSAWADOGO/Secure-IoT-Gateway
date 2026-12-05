@@ -185,7 +185,10 @@ The test value is replaced by real measurements. The node reads a DHT11 (tempera
 | Photoresistor + 10 kΩ divider | 3V3 → LDR → GPIO 34 → 10 kΩ → GND | ADC1 channel 6 |
 
 The light sensor is on ADC1 on purpose: ADC2 cannot be used while Wi-Fi is running.
-![node1 on the breadboard: ESP32, DHT11, photoresistor divider and 16x2 LCD showing MQTT:ok](docs/img/node1-hardware.jpg)
+
+<p align="center">
+  <img src="docs/img/node1-hardware.jpg" alt="node1 on the breadboard: ESP32, DHT11, photoresistor divider and 16x2 LCD showing MQTT:ok" width="480">
+</p>
 
 ### DHT11 driver, written from the datasheet
 
