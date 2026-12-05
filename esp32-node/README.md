@@ -268,8 +268,8 @@ wifi:security: WPA3-SAE-EXT H2E, phy: bgn, rssi: -58, cipher(pairwise:0x3, group
 - [x] FreeRTOS tasks and queues
 - [x] Mutex (shared resource protection)
 - [x] Peripheral driver for a real sensor, written from its datasheet
-- [ ] Wi-Fi station with reliable reconnection
-- [ ] MQTT, then mutual TLS with a private PKI
+- [x] MQTT automatic reconnection after a gateway outage
+- [x] MQTT, then mutual TLS with a private PKI
 - [ ] Signed OTA updates
 
 ---
