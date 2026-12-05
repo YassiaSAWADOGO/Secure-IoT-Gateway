@@ -245,8 +245,22 @@ Topics, all covered by the existing ACL (`topic write sensors/node1/#`):
 | `sensors/node1/humidity` | %, integer |
 | `sensors/node1/light` | relative %, integer |
 
-End-to-end check on the gateway (`monitor` subscribed to `sensors/#`): pending.
+End-to-end check: the node joins the home Wi-Fi with WPA3, connects to the gateway over mutual TLS, and the read-only `monitor` client receives the three topics every 5 s:
 
+```
+$ mosquitto_sub -h 127.0.0.1 -p 8883 --cafile ca.crt --cert monitor.crt --key monitor.key -t 'sensors/#' -v
+sensors/node1/temperature 12
+sensors/node1/humidity 85
+sensors/node1/light 13
+```
+
+### Wi-Fi note: Wi-Fi 7 router and the ESP32
+
+The home router is a Wi-Fi 7 Freebox. In its default "WPA2/3 compatibility" mode, the ESP32 failed with reason 17 (`IE_IN_4WAY_DIFFERS`): the security information announced during the 4-way handshake did not match the beacon. Switching only the 2.4 GHz band to the standard "WPA2/3 transition" mode fixed it, and the node now joins with WPA3 and protected management frames:
+
+```
+wifi:security: WPA3-SAE-EXT H2E, phy: bgn, rssi: -58, cipher(pairwise:0x3, group:0x3), pmf:1
+```
 ---
 
 ## Next steps
