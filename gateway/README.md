@@ -172,7 +172,40 @@ Mosquitto runs on the gateway. It was first deployed deliberately open (plaintex
 |---|---|
 | ![Sniffing and eavesdropping succeed](docs/img/mqtt-before-sniff-eavesdrop.png) | ![Traffic encrypted, eavesdropper rejected](docs/img/mqtt-after-sniff-eavesdrop.png) |
 | ![Injected value reaches the dashboard](docs/img/mqtt-before-inject.png) | ![Injector rejected, only the real value arrives](docs/img/mqtt-after-inject.png) |
+### Session takeover through the client ID
 
+MQTT allows one session per client ID: when a second client connects with an ID already in use, the broker disconnects the first one. The client ID was chosen freely by the client, so any client with a valid certificate could kick the sensor off the broker. The ACL stops it from forging data, but not from silencing the node.
+
+Test: the read-only `monitor` client connects with the ID of the sensor.
+
+```
+$ mosquitto_sub ... --cert monitor.crt --key monitor.key -i node1 -t 'sensors/#' -v
+```
+
+Before the fix, the ESP32 is disconnected at once:
+
+```
+E (556468) mqtt_client: esp_mqtt_handle_transport_read_error: transport_read(): EOF
+I (556498) node1: MQTT_EVENT_DISCONNECTED
+```
+
+Fix in `mosquitto.conf`:
+
+```
+use_username_as_clientid true
+```
+
+The username already comes from the certificate CN (`use_identity_as_username`), so the session ID is now bound to the certificate too, and the ID requested by the client is ignored. After the fix, the same command no longer disturbs the node, which keeps publishing while `monitor` receives the data under its own identity:
+
+```
+I (1485308) node1: MQTT_EVENT_PUBLISHED, msg_id=2700
+I (1489898) node1: T=12 C  H=84 %
+I (1490348) node1: MQTT_EVENT_PUBLISHED, msg_id=57072
+```
+
+| Before (client ID chosen by the client) | After (client ID bound to the certificate) |
+|---|---|
+| ![The ESP32 is kicked off when monitor uses its client ID](docs/img/mqtt-clientid-before.png) | ![The node keeps publishing while monitor is connected](docs/img/mqtt-clientid-after.png) |
 ---
 
 ## Next steps
