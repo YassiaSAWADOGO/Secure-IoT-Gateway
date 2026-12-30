@@ -21,3 +21,9 @@ if [ -n "$LEFT" ]; then
     echo "$LEFT" >&2
     exit 1
 fi
+
+# SSH: dropbear ignores authorized_keys if permissions are too open
+if [ -d "$TARGET_DIR/root/.ssh" ]; then
+    chmod 0700 "$TARGET_DIR/root/.ssh"
+    chmod 0600 "$TARGET_DIR/root/.ssh/authorized_keys"
+fi
