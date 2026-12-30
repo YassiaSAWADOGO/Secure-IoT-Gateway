@@ -172,6 +172,7 @@ Mosquitto runs on the gateway. It was first deployed deliberately open (plaintex
 |---|---|
 | ![Sniffing and eavesdropping succeed](docs/img/mqtt-before-sniff-eavesdrop.png) | ![Traffic encrypted, eavesdropper rejected](docs/img/mqtt-after-sniff-eavesdrop.png) |
 | ![Injected value reaches the dashboard](docs/img/mqtt-before-inject.png) | ![Injector rejected, only the real value arrives](docs/img/mqtt-after-inject.png) |
+
 ### Session takeover through the client ID
 
 MQTT allows one session per client ID: when a second client connects with an ID already in use, the broker disconnects the first one. The client ID was chosen freely by the client, so any client with a valid certificate could kick the sensor off the broker. The ACL stops it from forging data, but not from silencing the node.
@@ -208,14 +209,36 @@ I (1490348) node1: MQTT_EVENT_PUBLISHED, msg_id=57072
 | ![The ESP32 is kicked off when monitor uses its client ID](docs/img/mqtt-clientid-before.png) | ![The node keeps publishing while monitor is connected](docs/img/mqtt-clientid-after.png) |
 ---
 
+## Raspberry Pi 5 target
+
+The same hardening (rootfs overlay, post-build and post-fakeroot scripts) builds for QEMU and for a real Raspberry Pi 5. Only `configs/gateway_rpi5_defconfig` and `board/rpi5/` are board-specific.
+
+```sh
+make -C <buildroot> O=<output> BR2_EXTERNAL=$PWD/br2-external gateway_rpi5_defconfig
+make -C <output>
+```
+
+Write `images/sdcard.img` to an SD card or USB drive. The image contains the broker private key and the root password hash: treat it as a secret.
+
+Measured on a Raspberry Pi 5 (1 GB), idle with Mosquitto running: 35 MB of RAM used, 36 MB of rootfs, listening ports 22 (SSH, keys only) and 8883 (MQTT over mutual TLS) only.
+
+Issues found and fixed during the port:
+- **No boot on BCM2712 D0 boards**: the stock Buildroot defconfig ships no DT overlays, but D0 boards need `bcm2712d0.dtbo`. The image now ships this overlay alone.
+- **Boot medium**: `root=PARTUUID=5ec6a7e1-02` with a fixed disk signature, so the same image boots from SD or USB.
+- **USB boot refused**: a non-official 3 A power supply blocks USB boot (`PSU_MAX_CURRENT=5000` set in the EEPROM for testing; the official 27 W supply is the real fix).
+- **TLS handshake reset**: with no RTC battery and no NTP, the clock started in 1970, so client certificates were "not yet valid". Known limitation: an NTP client (chrony) is the next step.
+
+
 ## Next steps
 
 - [x] Integrate a C daemon as a Buildroot package (external tree, `BR2_EXTERNAL`)
 - [x] Audit and harden the default image (findings 1 to 9)
 - [x] Mosquitto MQTT broker with mutual TLS and per-device ACLs
+- [x] Port to a real Raspberry Pi 5 (Buildroot image, same hardening)
 - [ ] nftables firewall (IPv4 and IPv6), default deny
 - [ ] SELinux in enforcing mode, with a policy for the daemon
----
+- [ ] NTP client (chrony) so TLS certificate dates are checked against the real time
 
+---
 *References:* [*Buildroot manual*](https://buildroot.org/downloads/manual/manual.html) *· "Linux embarqué", Pierre Ficheux (Eyrolles)*
 
