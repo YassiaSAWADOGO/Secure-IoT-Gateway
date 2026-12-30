@@ -155,7 +155,7 @@ static void sensor_task(void *arg)
 static void mqtt_app_start(void)
 {
     const esp_mqtt_client_config_t mqtt_cfg = {
-        .broker.address.uri = "mqtts://192.168.1.187:8883",
+        .broker.address.uri = "mqtts://192.168.1.159:8883",
         .broker.verification.common_name = "gateway",
         .broker.verification.certificate = (const char *)server_cert_pem_start,
         .credentials = {
